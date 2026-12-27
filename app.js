@@ -16,7 +16,7 @@
     ['지그재그', 'https://zigzag.kr/search?keyword=']];
   const out = 'target="_blank" rel="noopener"';
   const chip = (t, pre = '') => `<a class="chip" ${out} href="${FIND[0][1]}${encodeURIComponent(pre + t)}" title="무신사에서 ‘${esc(pre + t)}’ 찾기">${esc(t)}</a>`;
-  const findLinks = q => FIND.map(([n, u]) => `<a class="btn" ${out} href="${u}${encodeURIComponent(q)}">${n}</a>`).join('');
+  const findLinks = q => FIND.map(([n, u], i) => `<a class="btn" ${out} href="${u}${encodeURIComponent(q)}">${logo(i)}${n}</a>`).join('');
 
   // 담은 것 (이 기기에만 저장)
   let saved;
@@ -33,10 +33,23 @@
   // 사진에 커서를 올리면 그 스타일의 색과 분위기가 겹쳐져요 (효과는 style.css의 '사진 효과')
   const veil = s => `<span class="veil" aria-hidden="true"><b>${s.en}</b><span>${s.colors.map(c => `<i style="background:${c[1]}"></i>`).join('')}</span></span>`;
   const photoItem = k => { const p = photo[k]; return `<li class="ph"><button class="fx fx-${p.s.id}" type="button" data-view="${k}" aria-label="${p.s.ko} 사진 ${p.i + 1} 크게 보기"><img src="img/${p.id}-s.webp" width="${p.w}" height="${p.h}" alt="${p.s.ko} 스타일 예시 ${p.i + 1}" loading="lazy">${veil(p.s)}</button>${heart(k, p.s.ko + ' 사진 ' + (p.i + 1))}</li>`; };
-  const shopItem = x => `<li class="shop"><a ${out} href="${esc(x.u)}"><b>${esc(x.n)}</b>${x.g === '공용' ? '' : `<small>${x.g}</small>`}<p>${esc(x.d)}</p></a>${heart(x.u, x.n)}</li>`;
+  const shopItem = x => `<li class="shop"><a ${out} href="${esc(x.u)}">${logo(x.l, x.n)}<span><b>${esc(x.n)}</b>${x.g === '공용' ? '' : `<small>${x.g}</small>`}<span class="d">${esc(x.d)}</span></span></a>${heart(x.u, x.n)}</li>`;
   // 국내·해외로 나눠 보여 주기
   const shopGroups = L => [['국내', true], ['해외', false]].map(([t, kr]) => { const G = L.filter(x => x.kr === kr); return G.length ? `<h3 class="grp">${t} <span>${G.length}</span></h3><ul class="shops">${G.map(shopItem).join('')}</ul>` : ''; }).join('');
-  const chipBtn = (k, v, t, on) => `<button class="f" type="button" data-f="${k}" data-v="${v}" aria-pressed="${on}">${t}</button>`;
+  const chipBtn = (k, v, t, on, pic = '') => `<button class="f" type="button" data-f="${k}" data-v="${v}" aria-pressed="${on}">${pic ? `<span class="fp">${pic}</span>` : ''}${t}</button>`;
+  // 고르기 단추에 들어가는 작은 그림
+  const line = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+  const ALL = line('M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z'), PIN = line('M12 20s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'), GLOBE = line('M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16');
+  const styleBtns = (k, now) => chipBtn(k, '', '전체', !now, ALL) + D.styles.map(x => chipBtn(k, x.id, x.ko, x.id === now, `<img src="img/${x.id}-t.webp" alt="">`)).join('');
+  const GROUP_PIC = { bottom: 'k/청바지', coat: 'k/체스터필드 코트', jacket: 'k/라이더 재킷', bags: 'k/숄더백', pants: 'pants/스트레이트', tops: 'tops/레귤러핏', necks: 'necks/브이넥', length: 'k/미디스커트', detail: 'k/치노 팬츠', style: 'k/로퍼' };
+  const groupPic = (sec, g) => {
+    if (sec === 'fabrics') { const r = g.rows.find(r => K.pics[`f/${g.id}/${r.n}`]); return r ? I.shot(K.pics[`f/${g.id}/${r.n}`]) : ''; }
+    if (g.id === 'size') return I.shot('m1');
+    if (g.id === 'socks') return line('M9 3h6v9l4 4a3 3 0 0 1-4 4l-6-5zM9 6h6');
+    return GROUP_PIC[g.id] ? I.pic(GROUP_PIC[g.id]) : g.items ? I.art(g.id, g.items[0]) : '';
+  };
+  // 쇼핑몰 로고: img/shops.webp 한 장에 12개씩 모여 있고, 로고가 없으면 이름 첫 글자를 써요
+  const logo = (n, name) => n === undefined ? `<span class="lg mono m${name.charCodeAt(0) % 5}" aria-hidden="true">${esc(name.replace(/^더 /, '')[0])}</span>` : `<span class="lg" aria-hidden="true" style="--x:${n % 12};--y:${n / 12 | 0}"></span>`;
 
   // 끝에 가까워질 때마다 more()를 부르기. 돌려준 함수를 부르면 멈춰요
   function whenNear(el, more) {
@@ -66,28 +79,32 @@
       return s.ko;
     },
     wear(id) {
+      const BAND = [['무스탕', 0], ['체스터필드 코트', 7], ['트렌치코트', 10], ['블레이저', 14], ['맨투맨', 18], ['카디건', 21], ['셔츠', 25], ['티셔츠', 30]]; // [그림, 기온]
       const month = new Date().getMonth(), start = [0, 2, 9, 15, 20, 24, 28, 29, 24, 17, 10, 2][month];
       main.innerHTML = `<h1>오늘 옷차림</h1><p class="lead">기온에 맞춰 고르고, 가는 곳에 맞춰 골라 보세요. 옷 이름을 누르면 상품을 바로 볼 수 있어요.</p>
-      <section class="temp"><output id="t" for="deg"></output><span class="when" id="when"></span><input id="deg" type="range" min="-10" max="35" value="${start}" aria-label="기온"><div class="scale" aria-hidden="true"><span>-10°</span><span>35°</span></div><div class="chips" id="wear-items"></div><p id="wear-tip"></p></section>
+      <section class="temp"><output id="t" for="deg"></output><span class="when" id="when"></span><input id="deg" type="range" min="-10" max="35" value="${start}" aria-label="기온"><div class="scale" aria-hidden="true"><span>-10°</span><span>35°</span></div><div class="bands" role="group" aria-label="계절로 고르기">${BAND.map(([n, v]) => { const w = D.wear.find(x => v >= x[0] && v <= x[1]); return `<button class="band" type="button" data-t="${v}">${I.pic('k/' + n)}<b>${w[3]}</b><small>${w[2]}</small></button>`; }).join('')}</div><div class="chips" id="wear-items"></div><p id="wear-tip"></p></section>
       <section class="sec"><div class="sec-h"><h2>이 기온에 입은 모습</h2></div><ul class="photos looks" id="wear-photos"></ul></section>
-      <section class="sec" id="scenes"><div class="sec-h"><h2>상황별 코디</h2></div><div class="filters">${K.scenes.map((x, i) => chipBtn('c', x.id, x.ko, id ? x.id === id : !i)).join('')}</div><div id="scene"></div></section>`;
+      <section class="sec" id="scenes"><div class="sec-h"><h2>상황별 코디</h2></div><div class="filters">${K.scenes.map((x, i) => chipBtn('c', x.id, x.ko, id ? x.id === id : !i, `<img src="img/${x.photos[0]}-s.webp" alt="">`)).join('')}</div><div id="scene"></div></section>`;
       const scene = v => { const x = K.scenes.find(c => c.id === v) || K.scenes[0]; $('#scene').innerHTML = `<div class="chips">${x.items.map(t => chip(t)).join('')}</div><p class="tip">${x.tip}</p><ul class="photos looks">${x.photos.map(k => photoItem(byId[k])).join('')}</ul>`; };
       wireFilters((k, v) => scene(v)); scene(id);
       let band;
       const r = $('#deg'), draw = () => {
         const v = +r.value, w = D.wear.find(x => v >= x[0] && v <= x[1]);
         $('#t').textContent = v + '°'; $('#when').textContent = w[3]; r.setAttribute('aria-valuetext', `${v}도, ${w[3]}`);
+        $$('.band').forEach(b => b.setAttribute('aria-pressed', w[0] <= +b.dataset.t && +b.dataset.t <= w[1]));
+        const on = $('.band[aria-pressed=true]'), row = $('.bands'); row.scrollLeft = on.offsetLeft - row.offsetLeft - row.clientWidth / 2 + on.clientWidth / 2;
         $('#wear-items').innerHTML = w[4].map(t => chip(t)).join(''); $('#wear-tip').textContent = w[5];
         if (band !== w) { band = w; $('#wear-photos').innerHTML = w[6].map(photoItem).join(''); }
       };
+      $$('.band').forEach(b => b.onclick = () => { r.value = b.dataset.t; draw(); });
       r.oninput = draw; draw(); return '오늘 옷차림';
     },
     dict(sec, sub) {
-      const T = [['kinds', '종류'], ['fits', '핏'], ['pairs', '헷갈리는 말'], ['words', '용어'], ['fabrics', '원단'], ['photos', '스타일 사진']];
+      const T = [['kinds', '종류', 'M9 4L3 7l2 5 2-1v9h10v-9l2 1 2-5-6-3a3 3 0 0 1-6 0z'], ['fits', '핏', 'M7 4h10l2 16h-5l-2-10-2 10H5zM7 7h10'], ['pairs', '헷갈리는 말', 'M4 6h6v12H4zM14 6h6v12h-6z'], ['words', '용어', 'M3 9h18v6H3zM7 9v3M12 9v3M17 9v3'], ['fabrics', '원단', 'M5 5h14v14H5zM5 10h14M5 14.500h14M10 5v14M14.500 5v14'], ['photos', '스타일 사진', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4']];
       if (!T.some(t => t[0] === sec)) sec = 'kinds';
       main.innerHTML = `<h1>패션 사전</h1><p class="lead">상품 설명에서 처음 보는 말이 나오면 여기서 찾아보세요. 그림과 사진으로 쉽게 풀었어요.</p>
       <input class="search" type="search" placeholder="예: 커브드, 발마칸, 기모" aria-label="패션 사전에서 찾기">
-      <nav class="tabs" aria-label="사전 차례">${T.map(([k, t]) => `<a href="#dict/${k}" ${k === sec ? 'aria-current="true"' : ''}>${t}</a>`).join('')}</nav><p class="sr" id="cnt" role="status"></p><div id="dict-body"></div><p class="note end-note">옷과 원단 그림은 설명을 위해 AI로 만든 이미지예요. 실제 상품과 다를 수 있어요.</p>`;
+      <nav class="tabs" aria-label="사전 차례">${T.map(([k, t, d]) => `<a href="#dict/${k}" ${k === sec ? 'aria-current="true"' : ''}>${line(d)}${t}</a>`).join('')}</nav><p class="sr" id="cnt" role="status"></p><div id="dict-body"></div><p class="note end-note">옷과 원단 그림은 설명을 위해 AI로 만든 이미지예요. 실제 상품과 다를 수 있어요.</p>`;
       const body = $('#dict-body'), G = K[sec], more = { pants: ' 팬츠', tops: ' 티셔츠', skirts: ' 스커트', dresses: ' 원피스' };
       const name = x => `<b>${x.n}${x.a ? ` <small>${x.a}</small>` : ''}${x.z ? ` <em>${x.z}</em>` : ''}</b>`;
       const cardOf = (g, x) => { const m = more[g.id], word = m ? (x.n.includes(m.trim()) ? x.n : x.n + m) : x.n; return `<li class="dc"><div class="art">${I.art(g.id, x)}</div>${name(x)}<p>${x.t}</p>${m || K.kinds.includes(g) ? `<a ${out} href="${FIND[0][1]}${encodeURIComponent(word)}" aria-label="무신사에서 ${word} 보기">상품 보기 ↗</a>` : ''}</li>`; };
@@ -103,7 +120,7 @@
         leave?.(); leave = null;
         if (sec === 'photos') return wall(body, sub);
         if (sec === 'pairs') { body.innerHTML = `<p class="note">이름이 비슷하거나 섞어 쓰는 말을 짝으로 모았어요.</p><ul class="rows wide">${G.map(pairOf).join('')}</ul>`; return; }
-        body.innerHTML = `<div class="filters">${G.map((g, i) => chipBtn('g', g.id, g.ko, sub ? g.id === sub : !i)).join('')}</div><div id="group"></div>`;
+        body.innerHTML = `<div class="filters">${G.map((g, i) => chipBtn('g', g.id, g.ko, sub ? g.id === sub : !i, groupPic(sec, g))).join('')}</div><div id="group"></div>`;
         const pick = v => {
           sub = v; const g = G.find(g => g.id === v) || G[0], el = $('#group'); el.innerHTML = groupOf(g); lay(); I.wireCompare(el, g);
           const ch = $('.chart', el); if (!ch) return;
@@ -139,8 +156,8 @@
       const f = { s: '', r: '' }; let q = '';
       const list = Object.values(allShops);
       main.innerHTML = `<h1>쇼핑몰</h1><p class="lead">스타일에 맞는 쇼핑몰 ${list.length}곳을 모았어요. 누르면 그 쇼핑몰이 새 창으로 열려요.</p><input class="search" type="search" placeholder="쇼핑몰 이름, 옷 종류" aria-label="쇼핑몰 찾기">
-      <div class="filters">${chipBtn('s', '', '전체', true)}${D.styles.map(x => chipBtn('s', x.id, x.ko, false)).join('')}</div>
-      <div class="filters" style="margin-top:0">${chipBtn('r', '', '국내·해외', true)}${chipBtn('r', 'kr', '국내', false)}${chipBtn('r', 'gl', '해외', false)}</div><p class="sr" id="cnt" role="status"></p><div id="list"></div>`;
+      <div class="filters">${styleBtns('s', '')}</div>
+      <div class="filters seg">${chipBtn('r', '', '국내·해외', true, ALL)}${chipBtn('r', 'kr', '국내', false, PIN)}${chipBtn('r', 'gl', '해외', false, GLOBE)}</div><p class="sr" id="cnt" role="status"></p><div id="list"></div><p class="note end-note">로고는 각 쇼핑몰의 상표예요. 어디로 가는 링크인지 알려 주려고 보여 줘요.</p>`;
       const draw = () => {
         const L = list.filter(x => (!f.s || x.styles.includes(f.s)) && (!f.r || (f.r === 'kr') === x.kr) && (!q || (x.n + x.d).toLowerCase().replace(/\s/g, '').includes(q)));
         $('#cnt').textContent = `${L.length}곳`;
@@ -166,7 +183,7 @@
     let L = [], n = 0;
     const mixed = [], most = Math.max(...D.styles.map(s => s.photos.length)), now = S[id] ? id : '';
     for (let i = 0; i < most; i++) D.styles.forEach(s => s.photos[i] && mixed.push(s.id + '/' + s.photos[i].id));
-    box.innerHTML = `<div class="filters">${chipBtn('p', '', '전체', !now)}${D.styles.map(x => chipBtn('p', x.id, x.ko, x.id === now)).join('')}</div><p class="note">사진 ${mixed.length}장이에요. 누르면 크게 보고 비슷한 옷을 찾을 수 있어요.</p><ul class="photos" id="wall"></ul><div class="more" id="more"></div>`;
+    box.innerHTML = `<div class="filters">${styleBtns('p', now)}</div><p class="note">사진 ${mixed.length}장이에요. 누르면 크게 보고 비슷한 옷을 찾을 수 있어요.</p><ul class="photos" id="wall"></ul><div class="more" id="more"></div>`;
     const add = () => { $('#wall').insertAdjacentHTML('beforeend', L.slice(n, n += 32).map(photoItem).join('')); lay(); };
     const start = v => { L = v ? mixed.filter(k => k.startsWith(v + '/')) : mixed; n = 0; $('#wall').innerHTML = ''; add(); $('#cnt').textContent = `${L.length}장`; };
     wireFilters((k, v) => start(v)); start(now);

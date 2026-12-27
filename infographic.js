@@ -112,23 +112,59 @@
   /* ---------- 두 핏 겹쳐 비교 ---------- */
   const METRIC = { pants: [['허벅지 폭', 'thigh', 0, 32], ['무릎 폭', 'knee', 0, 32], ['밑단 폭', 'hem', 0, 32]], tops: [['어깨 폭', 'shoulder', 0, 32], ['품', 'body', 0, 32], ['기장', 'length', 14, 92], ['소매 길이', 'sleeve', 0, 26]], skirts: [['밑단 폭', 'hem', 0, 46], ['기장', 'hemY', 14, 126]], dresses: [['밑단 폭', 'hem', 0, 40], ['기장', 'hemY', 18, 128]] };
   const START = { pants: [2, 4], tops: [1, 3], skirts: [2, 3], dresses: [0, 1] };
+  /* 그림이 있는 고르기 상자: 누르면 그림 목록이 열려요. 방향키 · Home · End · Enter로도 골라요 */
+  let menus = 0;
+  function menu(cls, label, g) {
+    const id = 'menu' + ++menus;
+    return `<div class="sel ${cls}"><button class="sel-b" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="sel-p"></span><span class="sel-t"><small>${label}</small><b></b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <div class="sel-l" popover><p>${label} 고르기</p><ul role="listbox" tabindex="-1" aria-label="${label}">${g.items.map((x, i) => `<li role="option" id="${id}-${i}" data-i="${i}">${art(g.id, x)}<span>${x.n}</span></li>`).join('')}</ul></div></div>`;
+  }
+  function wireMenu(el, g, pick) {
+    const btn = el.querySelector('.sel-b'), pop = el.querySelector('.sel-l'), list = pop.querySelector('ul'), opts = [...list.children];
+    let at = 0, now = 0;
+    const aim = n => { at = n; opts.forEach((o, i) => o.classList.toggle('at', i === at)); list.setAttribute('aria-activedescendant', opts[at].id); opts[at].scrollIntoView({ block: 'nearest' }); };
+    const take = i => { pop.hidePopover(); btn.focus(); pick(i); };
+    btn.popoverTargetElement = pop;
+    pop.addEventListener('toggle', e => {
+      const on = e.newState === 'open'; btn.setAttribute('aria-expanded', on); if (!on) return;
+      // 넓은 화면은 단추 아래(자리가 없으면 위), 좁은 화면은 style.css가 화면 아래에 붙여요
+      if (innerWidth > 620) {
+        const r = btn.getBoundingClientRect(), h = pop.offsetHeight, below = r.bottom + 8 + h <= innerHeight || r.top < h + 90;
+        pop.style.left = Math.max(12, Math.min(r.left, document.documentElement.clientWidth - pop.offsetWidth - 12)) + scrollX + 'px';
+        pop.style.top = (below ? r.bottom + 8 : r.top - h - 8) + scrollY + 'px';
+      } else pop.style.left = pop.style.top = '';
+      list.focus({ preventScroll: true }); aim(now);
+    });
+    list.onclick = e => { const o = e.target.closest('li'); if (o) take(+o.dataset.i); };
+    list.onkeydown = e => {
+      const cols = getComputedStyle(list).gridTemplateColumns.split(' ').length, to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + cols, ArrowUp: at - cols, Home: 0, End: opts.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); if (opts[to]) aim(to); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take(at); } else if (e.key === 'Tab') pop.hidePopover();
+    };
+    return v => {
+      now = v; el.querySelector('.sel-p').innerHTML = art(g.id, g.items[v]); el.querySelector('.sel-t b').textContent = g.items[v].n;
+      opts.forEach((o, i) => o.setAttribute('aria-selected', i === v));
+    };
+  }
   function compare(g) {
-    const [a, b] = START[g.id], opt = n => g.items.map((x, i) => `<option value="${i}" ${i === n ? 'selected' : ''}>${x.n}</option>`).join('');
-    return `<section class="cmp"><div class="cmp-art"></div><div class="cmp-in"><h3>두 핏 겹쳐 보기</h3><div class="cmp-pick"><label class="ca"><span class="sr">첫 번째 핏</span><select>${opt(a)}</select></label><label class="cb"><span class="sr">두 번째 핏</span><select>${opt(b)}</select></label></div><div class="cmp-bars"></div><p class="cmp-say"></p><p class="note">그림으로 잰 비교예요. 실제 옷은 브랜드마다 조금씩 달라요.</p></div></section>`;
+    return `<section class="cmp"><div class="cmp-art"></div><div class="cmp-in"><h3>두 핏 겹쳐 보기</h3><div class="cmp-pick">${menu('ca', '첫 번째 핏', g)}${menu('cb', '두 번째 핏', g)}</div><div class="cmp-bars"></div><p class="cmp-say"></p><p class="note">그림으로 잰 비교예요. 실제 옷은 브랜드마다 조금씩 달라요.</p></div></section>`;
   }
   const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b); };
   function wireCompare(box, g) {
     const el = box.querySelector('.cmp'); if (!el) return;
-    const [sa, sb] = el.querySelectorAll('select'), get = (s, c) => s.match(new RegExp(`class="${c}" d="([^"]+)"`))?.[1] || '';
+    let [a, b] = START[g.id];
+    const [ea, eb] = el.querySelectorAll('.sel'), get = (s, c) => s.match(new RegExp(`class="${c}" d="([^"]+)"`))?.[1] || '';
     const draw = () => {
-      const A = g.items[sa.value], B = g.items[sb.value], X = K.shapes[g.id][A.n], Y = K.shapes[g.id][B.n], vb = A.s.match(/viewBox="([^"]+)"/)[1];
+      const A = g.items[a], B = g.items[b], X = K.shapes[g.id][A.n], Y = K.shapes[g.id][B.n], vb = A.s.match(/viewBox="([^"]+)"/)[1];
       el.querySelector('.cmp-art').innerHTML = `<svg viewBox="${vb}" role="img" aria-label="${A.n}, ${B.n} 겹친 그림"><path class="fit-body" d="${get(A.s, 'fit-body')}"/><path class="pa" d="${get(A.s, 'fit-cloth')}"/><path class="pb" d="${get(B.s, 'fit-cloth')}"/></svg>`;
       let best = ['', 1, true];
       el.querySelector('.cmp-bars').innerHTML = METRIC[g.id].map(([t, k, o, m]) => { const x = X[k] - o, y = Y[k] - o, r = Math.max(x, y) / Math.min(x, y); if (r > best[1]) best = [t, r, x > y]; return `<div class="mb"><span>${t}</span><div><i class="a" style="width:${x / m * 100}%"></i><i class="b" style="width:${y / m * 100}%"></i></div></div>`; }).join('');
       const [t, r, f] = best, W = f ? A : B, Z = f ? B : A, lng = /기장|길이/.test(t);
-      el.querySelector('.cmp-say').textContent = A === B ? '서로 다른 핏을 골라 보세요.' : r < 1.05 ? '폭과 기장은 거의 같아요. 겹친 선의 모양을 비교해 보세요.' : `가장 다른 곳은 ${josa(t, '이에요', '예요')}. ${josa(W.n, '이', '가')} ${Z.n}보다 ${r.toFixed(1)}배쯤 ${lng ? '길어요' : '넓어요'}.`;
+      el.querySelector('.cmp-say').textContent = r < 1.05 ? '폭과 기장은 거의 같아요. 겹친 선의 모양을 비교해 보세요.' : `가장 다른 곳은 ${josa(t, '이에요', '예요')}. ${josa(W.n, '이', '가')} ${Z.n}보다 ${r.toFixed(1)}배쯤 ${lng ? '길어요' : '넓어요'}.`;
     };
-    sa.onchange = sb.onchange = draw; draw();
+    // 상대편과 같은 핏을 고르면 둘을 맞바꿔요
+    const both = () => { setA(a); setB(b); draw(); };
+    const setA = wireMenu(ea, g, i => { if (i === b) b = a; a = i; both(); }), setB = wireMenu(eb, g, i => { if (i === a) a = b; b = i; both(); });
+    both();
   }
 
   /* ---------- 원단: [질감, 바탕색, 선 색, 두께, 신축, 보온, 통기] (1~5) ---------- */
@@ -166,5 +202,5 @@
     const P = K.pics['f/' + key];
     return `<div class="cloth">${P ? shot(P) : `<svg viewBox="0 0 96 96" aria-hidden="true"><defs>${def}<linearGradient id="${g}" x1="0" x2="1" y1="0" y2=".25"><stop offset="0" stop-color="#1a1816" stop-opacity=".16"/><stop offset=".22" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#1a1816" stop-opacity=".1"/><stop offset=".7" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#1a1816" stop-opacity=".2"/></linearGradient></defs><path d="M3 3H93V88q-8 7-15 2t-15 1-15-1-15 1-15-1-15-2z" fill="url(#${id})"/><path d="M3 3H93V88q-8 7-15 2t-15 1-15-1-15 1-15-1-15-2z" fill="url(#${g})"/></svg>`}${c[3] ? `<ul class="lv">${LV.map((n, i) => `<li><span>${n}</span><i role="img" aria-label="5점 중 ${c[3][i]}점" style="--v:${c[3][i]}"></i></li>`).join('')}</ul>` : ''}</div>`;
   }
-  window.INFO = { art, pair, word, measure, mark, setMark, compare, wireCompare, cloth };
+  window.INFO = { art, pic, shot, pair, word, measure, mark, setMark, compare, wireCompare, cloth };
 })();
